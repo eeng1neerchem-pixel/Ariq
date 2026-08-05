@@ -1,0 +1,15 @@
+# Cached downloads. Rebuildable from scratch with pipeline/01_fetch.py.
+# Roughly 1.2 GB of Sentinel-2 rasters -- never commit these.
+data/raw/
+data/interim/
+
+# Generated frontend data (emitted by 07_export.py)
+web/public/data/
+web/node_modules/
+web/dist/
+
+__pycache__/
+*.pyc
+*.part
+.DS_Store
+.venv/

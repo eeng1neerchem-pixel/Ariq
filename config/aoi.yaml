@@ -1,0 +1,73 @@
+# Area of interest and season definition.
+# Chosen 2026-08-05 by measuring OSM waterway density across Bukhara, Syrdarya
+# and Jizzakh regions (see docs/ASSUMPTIONS.md "District selection").
+
+district:
+  name: Mirzachul
+  name_uz: Mirzachoʻl
+  region: Jizzakh
+  region_osm_relation: 196254        # OSM relation id, admin_level=4
+  geoboundaries_shapename: Mirzachul # ADM2 unit in geoBoundaries gbOpen UZB
+  # Measured, not assumed: 596 km2, ~31 x 39 km.
+  bbox: [67.8945, 40.5100, 68.2556, 40.8592]   # W, S, E, N (EPSG:4326)
+
+# All four Sentinel-2 tiles covering the district fall in UTM zone 42N.
+# The district sits near a tile corner, hence four tiles rather than one.
+projection:
+  working_crs: EPSG:32642           # WGS84 / UTM 42N
+  geographic_crs: EPSG:4326
+  grid_resolution_m: 10             # Sentinel-2 red/nir native resolution
+
+season:
+  # Most recent complete growing season with good imagery.
+  start: 2025-03-01
+  end: 2025-10-31
+  # Decades (dekada) are the unit of Uzbek water accounting: three per month,
+  # days 1-10, 11-20, 21-end. 24 decades across the season.
+  decade_days: 10
+  n_decades: 24
+
+sentinel2:
+  stac_endpoint: https://earth-search.aws.element84.com/v1
+  collection: sentinel-2-l2a
+  # Measured 2026-08-05: 160 scenes <20% cloud, every month >=10 scenes.
+  # 40% is the fallback threshold if a decade comes up empty at 20%.
+  max_cloud_cover: 20
+  max_cloud_cover_fallback: 40
+  tiles: [42TUK, 42TUL, 42TVK, 42TVL]
+  bands:
+    red: red      # B04, 10 m
+    nir: nir      # B08, 10 m
+    scl: scl      # Scene classification layer, 20 m -- used for cloud masking
+
+weather:
+  # Open-Meteo Archive. NOTE: this is ERA5 reanalysis, i.e. MODEL output that
+  # assimilates observations -- it is not a station measurement. Tagged
+  # accordingly in provenance.yaml.
+  endpoint: https://archive-api.open-meteo.com/v1/archive
+  # Single point at district centroid. ERA5 native resolution (~9-25 km) is
+  # coarser than the district, so per-field weather variation is not resolvable.
+  latitude: 40.685
+  longitude: 68.075
+  timezone: Asia/Tashkent
+  daily_variables:
+    - et0_fao_evapotranspiration
+    - precipitation_sum
+    - temperature_2m_mean
+    - temperature_2m_max
+    - temperature_2m_min
+
+dem:
+  # Copernicus DEM GLO-30, AWS Open Data, anonymous access (verified 2026-08-05).
+  bucket_url: https://copernicus-dem-30m.s3.amazonaws.com
+  tiles: [N40_00_E067_00, N40_00_E068_00]
+
+osm:
+  overpass_endpoints:
+    - https://overpass-api.de/api/interpreter
+    - https://overpass.kumi.systems/api/interpreter
+    - https://overpass.private.coffee/api/interpreter
+  # Overpass rejects requests without a descriptive User-Agent (HTTP 429).
+  user_agent: ariq-irrigation-research/0.1 (President AI Award prototype)
+  waterway_types: [canal, ditch, drain]
+  farmland_tag: landuse=farmland

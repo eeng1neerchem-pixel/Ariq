@@ -1,0 +1,15 @@
+# All free, no API keys, no accounts.
+pystac-client
+rioxarray
+xarray
+geopandas
+shapely
+pyproj
+pyarrow
+networkx
+scikit-learn
+scikit-image
+pulp
+requests
+pyyaml
+matplotlib
