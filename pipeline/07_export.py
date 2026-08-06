@@ -123,18 +123,44 @@ def main() -> None:
     }
     if sens is not None:
         sv = sens.saving * 100
+        q = lambda s, p: round(float(s.quantile(p)), 3)  # noqa: E731
         results["headline"] = {
-            "service_level": round(float(sens.service.median()), 3),
-            "saving_median_pct": round(float(sv.median()), 1),
-            "saving_p10_pct": round(float(sv.quantile(.10)), 1),
-            "saving_p90_pct": round(float(sv.quantile(.90)), 1),
-            "saving_min_pct": round(float(sv.min()), 1),
-            "saving_max_pct": round(float(sv.max()), 1),
-            "baseline_mm3": round(float(sens.baseline_m3.median() / 1e6), 1),
-            "optimized_mm3": round(float(sens.optimized_m3.median() / 1e6), 1),
+            # PRIMARY: same water, what does it buy the worst-served field.
+            # Robust across the sweep -- the band never approaches the
+            # baseline, unlike the equal-service saving below.
+            "primary": {
+                "claim": "same water, worst-served field",
+                "budget_mm3": round(float(sens.baseline_m3.median() / 1e6), 1),
+                "baseline_worst": q(sens.base_min_service, .5),
+                "optimized_worst": q(sens.eb_min_service, .5),
+                "optimized_worst_p10": q(sens.eb_min_service, .10),
+                "optimized_worst_p90": q(sens.eb_min_service, .90),
+                "baseline_p10_field": q(sens.base_p10_service, .5),
+                "baseline_ha_below_70": round(float(sens.base_ha_below_70.median())),
+                "yield_loss_baseline": q(sens.base_yield_loss, .5),
+                "yield_loss_optimized": q(sens.eb_yield_loss, .5),
+            },
+            # SECONDARY: saving at equal mean service. Reported with its
+            # weakness stated -- see ASSUMPTIONS.md section 8. The band
+            # crosses zero because the comparison structurally cancels.
+            "secondary": {
+                "claim": "saving at equal mean service (structurally cancels)",
+                "saving_median_pct": round(float(sv.median()), 1),
+                "saving_p10_pct": round(float(sv.quantile(.10)), 1),
+                "saving_p90_pct": round(float(sv.quantile(.90)), 1),
+                "saving_min_pct": round(float(sv.min()), 1),
+                "saving_max_pct": round(float(sv.max()), 1),
+                "caveat": (
+                    "Baseline withdrawal is pinned to the published norm and "
+                    "does not respond to the seepage assumption, while "
+                    "optimized withdrawal does. Measured standard deviation of "
+                    "baseline withdrawal across the sweep: exactly zero."),
+            },
             "n_samples": int(len(sens)),
             "drivers": {c: round(float(sens[c].corr(sens.saving, method="spearman")), 2)
-                        for c in sens.columns if c.endswith(("scale", "multiplier", "efficiency"))},
+                        for c in ["conveyance_loss_scale", "capacity_scale",
+                                  "application_efficiency", "et0_multiplier",
+                                  "availability_multiplier"]},
         }
     write(results, "results.json")
 

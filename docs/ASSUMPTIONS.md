@@ -391,8 +391,25 @@ on: not the district mean, but whether the tail-end farmer got water.
 | yield loss (FAO-33) | 0.271 | **0.222** |
 | hectares below 70% service | 8,892 | **0** |
 
+### The two claims under sensitivity, side by side
+
+32-sample Latin hypercube over conveyance loss, canal capacity, application
+efficiency, the ET0 multiplier and headworks availability. This is the whole
+argument for preferring the first claim:
+
+| claim | median | 10th–90th | full range |
+|---|---|---|---|
+| **primary** — worst-served field, same water | **0.315 → 0.801** | 0.652–0.937 | — |
+| secondary — saving at equal mean service | 8.1% | −0.9% to 14.8% | **−5.1% to +20.8%** |
+
+The primary band never comes near the baseline's 0.315 in any of the 32
+samples: even the 10th-percentile outcome (0.652) roughly doubles the
+worst-served field. The secondary band **crosses zero**, because it is
+measuring an artifact. Median yield loss falls 0.224 → 0.185 across the sweep.
+
 The equal-service saving is retained as a secondary figure, with its structural
-weakness stated rather than hidden.
+weakness stated rather than hidden. Reporting it alone — as a confident 8.1% —
+would be the single most attackable number in this project.
 
 **Solver note.** The max-min problem is solved by bisection on the service
 level using the minimize-withdrawal LP, not by a direct max-min LP with

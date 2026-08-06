@@ -90,7 +90,10 @@ capacity per reach per decade, headworks seasonality, root-zone capacity and a
 minimum irrigation interval. `07_export.py` emits static GeoJSON/JSON.
 
 Headline, on identical water: the worst-served field goes from 0.310 to 0.762,
-and hectares below 70% service go from 8,892 to zero.
+and hectares below 70% service go from 8,892 to zero. Across a 32-sample
+sensitivity sweep the worst-served field goes 0.315 → 0.801 (10th–90th
+percentile 0.652–0.937), so even the pessimistic corner of the parameter space
+roughly doubles it. Median yield loss falls 0.224 → 0.185.
 
 **Three corrections, each of which would have shipped a wrong number.**
 Initial soil moisture was missing, which made a cumulative service constraint
