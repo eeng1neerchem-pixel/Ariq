@@ -487,6 +487,14 @@ def main() -> None:
         log(f"  ha below 70% service {bd['ha_below_70pct']:,.0f} -> "
             f"{ed['ha_below_70pct']:,.0f}", 1)
         np.save(INTERIM / "schedule_equal_budget.npy", eb["schedule"])
+        # Export per-field service so the dashboard never recomputes it. The
+        # frontend cannot see initial soil storage, and a reimplementation
+        # there silently omitted it and reported every field below 70%.
+        pd.DataFrame({
+            "field_id": A.fields.field_id.values,
+            "svc_base": base["field_ratio"],
+            "svc_opt": eb["field_ratio"],
+        }).to_csv(INTERIM / "field_service.csv", index=False)
 
     # Secondary: compare at the service level the baseline achieves.
     s_base = base["service_level"]

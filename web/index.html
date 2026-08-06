@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ariq — water ledger, Mirzachul district</title>
+</head>
+<body>
+<header class="bar">
+  <div class="mark">
+    <span class="wordmark">ARIQ</span>
+    <span class="sub">Water ledger</span>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="demand" class="on">Plan water demand</button>
+    <button data-view="network">Trace the network</button>
+    <button data-view="compare">Compare schedules</button>
+    <button data-view="provenance">Check the sources</button>
+  </nav>
+  <div class="place">
+    <span id="place-district">—</span>
+    <span class="rule-v"></span>
+    <span id="place-season">—</span>
+  </div>
+</header>
+
+<main id="app">
+  <section class="view on" id="view-demand">
+    <div class="map-wrap"><div id="map" class="map"></div>
+      <div class="map-legend" id="legend"></div>
+      <div class="map-note">No basemap. Only measured canal geometry and
+        derived parcels are drawn — nothing here is a background image.</div>
+    </div>
+    <aside class="panel" id="panel-demand"></aside>
+  </section>
+
+  <section class="view" id="view-network">
+    <div class="map-wrap"><div id="map2" class="map"></div>
+      <div class="map-legend" id="legend2"></div>
+    </div>
+    <aside class="panel" id="panel-network"></aside>
+  </section>
+
+  <section class="view" id="view-compare">
+    <div class="compare-scroll" id="compare"></div>
+  </section>
+
+  <section class="view" id="view-provenance">
+    <div class="prov-scroll" id="provenance"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span id="foot-note">Ariq has no gate telemetry. Every volume shown is
+    inferred from satellite imagery, reanalysis weather, public canal geometry
+    and published coefficients. Nothing here has been validated against a
+    measured flow.</span>
+</footer>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

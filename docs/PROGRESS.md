@@ -119,3 +119,35 @@ literally invented geometry — OSM maps no tertiary ditches, so the median
 1,271 m from reach to field is modeled as earthen ditch. 29% of derived
 farmland lies outside the connected network and is excluded entirely. No
 dashboard yet.
+
+## M5 — Dashboard (2026-08-06)
+
+**Works.** A static Vite + vanilla TypeScript site with MapLibre, four views —
+plan water demand, trace the network, compare schedules, check the sources —
+building to `web/dist/` at about 3 MB for GitHub Pages. Typecheck is clean.
+
+**It is genuinely offline.** No basemap, no tile server, no font CDN, no
+analytics: every request is same-origin for a file the pipeline emitted. There
+is deliberately no background map, because a raster tile source would be a
+network call at demo time; only measured canal geometry and derived parcels are
+drawn, which also keeps the map honest about what is real.
+
+**The ledger is the centre of it.** The season is 24 decade columns and every
+field is a row, baseline beside optimized in the same ink at the same scale.
+The argument is in the pattern rather than in any number: the baseline prints as
+regular diagonal banding because a fixed rotation ignores what is growing, while
+the optimized panel bends to phenology — wheat rows fill early and stop by July,
+cotton rows fill through July and August. The one saturated colour in the whole
+interface is reserved for the service column, where it shows what each field
+gains.
+
+**One bug worth recording.** The service level was first recomputed in
+TypeScript for the KPI cards. The browser cannot see initial soil storage, so
+that reimplementation reported land below 70% service going from 6,958 ha to
+17,823 ha — an increase, and visibly wrong on screen. Per-field service is now
+exported from the optimizer and the frontend only displays it. Model arithmetic
+does not belong in the view layer.
+
+**Still fake.** Everything M4 flagged still stands: no coefficient in the
+network model has been measured in this district. The dashboard now states that
+on every view rather than only in the docs.

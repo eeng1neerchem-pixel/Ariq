@@ -44,8 +44,15 @@ def main() -> None:
     # written by 06_optimize as a plain frame; it carries no geometry
     sched_ids = pd.read_parquet(INTERIM / "schedule_fields.parquet")
     base = np.load(INTERIM / "schedule_baseline.npy")
-    opt = np.load(INTERIM / "schedule_optimized.npy")
+    # The equal-BUDGET schedule, not the equal-service one: the comparison view
+    # is "same water, spent differently", so the ledger must show the schedule
+    # that spends the baseline's own budget.
+    opt = np.load(INTERIM / "schedule_equal_budget.npy")
     smap = {fid: i for i, fid in enumerate(sched_ids.field_id)}
+
+    # Per-field service comes from the model, never recomputed in the browser:
+    # the frontend cannot see initial soil storage and would understate it.
+    svc = pd.read_csv(INTERIM / "field_service.csv").set_index("field_id")
 
     log("\nfields")
     f = fields.to_crs("EPSG:4326").copy()
@@ -67,6 +74,10 @@ def main() -> None:
             "demand": dem,
             "base": [round(float(x)) for x in base[i]] if i is not None else None,
             "opt": [round(float(x)) for x in opt[i]] if i is not None else None,
+            "svcB": round(float(svc.svc_base[r.field_id]), 4)
+            if r.field_id in svc.index else None,
+            "svcO": round(float(svc.svc_opt[r.field_id]), 4)
+            if r.field_id in svc.index else None,
         }
         feats.append({"type": "Feature", "properties": props,
                       "geometry": json.loads(gpd.GeoSeries([r.geometry]).to_json())

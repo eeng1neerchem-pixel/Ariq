@@ -53,6 +53,42 @@ expected and is handled downstream, not treated as an error.
 `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` before importing rasterio. Setting
 them after the import has no effect.
 
+## Build the dashboard
+
+```bash
+cd web && npm install && npm run build
+```
+
+Outputs `web/dist/`, about 3 MB, deployable to GitHub Pages as-is. `vite.config.ts`
+sets a relative base so it works from any subpath. To develop:
+
+```bash
+cd web && npm run dev
+```
+
+**The built site makes zero third-party requests.** No basemap, no tile server,
+no font CDN, no analytics — the demo has to survive the venue wifi failing.
+That is why there is no background map: a raster tile source would be a network
+call. Only measured canal geometry and derived parcels are drawn. The condensed
+typeface is bundled as two woff2 subsets in `web/public/fonts/` (35 KB).
+
+To verify the site is genuinely offline, build it, then load `web/dist/index.html`
+through any static file server with the network disabled.
+
+**Regenerate the frontend data** after changing anything in the pipeline:
+
+```bash
+python pipeline/06_optimize.py --sensitivity
+python pipeline/07_export.py
+```
+
+`07_export.py` writes into `web/public/data/`. Note that `06_optimize.py` must
+run before it: the export reads the schedules and the per-field service values
+that the optimizer writes. Per-field service is exported rather than recomputed
+in the browser, because it depends on initial soil storage that the frontend
+cannot see — an earlier reimplementation in TypeScript silently omitted it and
+reported every field below 70% service.
+
 ## Changing the area of interest
 
 Everything AOI-specific lives in `config/aoi.yaml` — district name, bbox,
