@@ -50,3 +50,31 @@ irrigated area is **double cropped** — wheat harvested in June, a second crop
 peaking in September. That was found in the curves, not assumed, and M3 must
 give those parcels a two-crop Kc sequence or it will understate their demand by
 close to a full season.
+
+## M3 — Water demand (2026-08-06)
+
+**Works.** `04_demand.py` produces per-field, per-decade gross water
+requirement in m³ by FAO-56, with every coefficient in
+`config/crop_coefficients.yaml` carrying a citation. Stage transitions are
+derived from each field's own NDVI curve, and the 255 double-cropped parcels
+are run as a two-crop sequence split at the trough between their peaks.
+District total is 25,248 ha, 316 Mm³, **12,513 m³/ha** — 1.20× the published
+ICWC Syr Darya basin norm, inside the 2× sanity band.
+
+**Two bugs caught by looking at curves rather than at totals.** Stage detection
+originally used the first threshold crossing, which put 225 of 360 cotton
+parcels in the ground in March because the bare pre-planting NDVI baseline is
+noisy; it is now anchored to each field's peak and walked outward. And harvest
+was undetectable by NDVI threshold because October re-greening from next
+season's wheat keeps the signal up, so Kc never returned to zero; the late
+stage is now bounded by the published FAO-56 stage length. Together those
+were worth about 2,100 m³/ha of phantom district demand.
+
+**Still uncertain, deliberately left visible.** Our requirement runs above the
+published norm, most visibly for cotton. That is partly a real deficit — this
+district probably cannot deliver full ETc, which is the argument for
+scheduling — and partly ERA5 overstating ET0 over irrigated land, since the
+reanalysis does not model irrigation. Rather than tune a constant to close the
+gap, ET0 carries a 0.80–1.00 multiplier that M4 sweeps, so the effect on the
+savings number is on screen. Nothing about conveyance, the canal graph, or the
+optimizer exists yet.

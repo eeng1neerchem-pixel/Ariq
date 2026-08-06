@@ -1,0 +1,119 @@
+# FAO-56 single crop coefficients, rooting depths and yield response factors.
+#
+# Primary source for Kc and rooting depth:
+#   Allen, R.G., Pereira, L.S., Raes, D., Smith, M. (1998).
+#   "Crop evapotranspiration - Guidelines for computing crop water
+#   requirements." FAO Irrigation and Drainage Paper 56, Rome.
+#   Kc values: Table 12.  Stage lengths: Table 11.  Rooting depth and
+#   depletion fraction p: Table 22.
+#
+# Yield response factor Ky:
+#   Doorenbos, J. & Kassam, A.H. (1979). "Yield response to water."
+#   FAO Irrigation and Drainage Paper 33, Rome. Table 24 (whole season).
+#
+# IMPORTANT ON STAGE LENGTHS. The published stage lengths below are recorded
+# for reference and as a fallback only. Ariq derives each field's stage
+# transitions from that field's own NDVI curve, so a field that was planted
+# late gets a late development stage rather than the regional calendar's.
+# This is the intended behaviour, not an approximation of the tables.
+
+# Every Kc curve is: Kc_ini through the initial stage, linear ramp to Kc_mid
+# across development, Kc_mid through mid-season, linear ramp to Kc_end across
+# late season. This is the FAO-56 construction (Figure 25).
+
+crops:
+  cotton:
+    label: Cotton
+    kc_ini: 0.35          # FAO-56 Table 12
+    kc_mid: 1.15          # Table 12 gives 1.15-1.20; lower bound taken
+    kc_end: 0.50          # 0.50 for dry harvest, 0.70 if picked green
+    kc_mid_range: [1.15, 1.20]
+    kc_end_range: [0.50, 0.70]
+    stage_days_reference: {ini: 30, dev: 50, mid: 60, late: 55}   # Table 11
+    root_depth_m: 1.35    # Table 22 range 1.0-1.7
+    depletion_fraction_p: 0.65
+    ky_season: 0.85       # FAO-33 Table 24
+
+  winter_wheat:
+    label: Winter wheat
+    kc_ini: 0.70          # Table 12, non-frozen soil
+    kc_mid: 1.15
+    kc_end: 0.30          # Table 12 gives 0.25-0.40 depending on harvest
+    kc_mid_range: [1.10, 1.15]
+    kc_end_range: [0.25, 0.40]
+    stage_days_reference: {ini: 160, dev: 75, mid: 75, late: 25}
+    root_depth_m: 1.65    # Table 22 range 1.5-1.8
+    depletion_fraction_p: 0.55
+    ky_season: 1.00
+
+  # Second crop planted after the June wheat harvest. Maize is the common
+  # choice in this rotation; mung bean and late rice also occur. Maize is used
+  # as the representative crop and is flagged in provenance as an assumption --
+  # NDVI shape confirms that a second crop exists, but not which one it is.
+  second_crop_maize:
+    label: Second crop after wheat (maize assumed)
+    kc_ini: 0.30          # FAO-56 Table 12, field maize
+    kc_mid: 1.20
+    kc_end: 0.60          # 0.60 harvested at high grain moisture, 0.35 if dry
+    kc_mid_range: [1.15, 1.20]
+    kc_end_range: [0.35, 0.60]
+    stage_days_reference: {ini: 20, dev: 35, mid: 40, late: 30}
+    root_depth_m: 1.35
+    depletion_fraction_p: 0.55
+    ky_season: 1.25
+
+  # Orchard and lucerne cannot be separated from NDVI shape. They differ in Kc,
+  # so the midpoint of the two is used and the spread is carried into the
+  # sensitivity analysis rather than hidden.
+  #   Apples/pears with ground cover, killing frost: 0.50 / 1.20 / 0.95
+  #   Lucerne (alfalfa), averaged over cutting cycles: 0.40 / 0.95 / 0.90
+  perennial:
+    label: Perennial (orchard or lucerne)
+    # Never planted or harvested within the season, so the planting/harvest
+    # bounding applied to annual crops does not apply here.
+    perennial: true
+    kc_ini: 0.45
+    kc_mid: 1.08
+    kc_end: 0.93
+    kc_mid_range: [0.95, 1.20]
+    kc_end_range: [0.90, 0.95]
+    stage_days_reference: {ini: 30, dev: 50, mid: 130, late: 30}
+    root_depth_m: 1.50
+    depletion_fraction_p: 0.55
+    ky_season: 1.10
+
+  other_summer_crop:
+    label: Other summer crop
+    # Deliberately generic. Used where a cluster matched no published
+    # signature; Kc is the unweighted mean of cotton and maize.
+    kc_ini: 0.33
+    kc_mid: 1.18
+    kc_end: 0.55
+    kc_mid_range: [1.15, 1.20]
+    kc_end_range: [0.35, 0.70]
+    stage_days_reference: {ini: 25, dev: 45, mid: 50, late: 40}
+    root_depth_m: 1.35
+    depletion_fraction_p: 0.60
+    ky_season: 1.05
+
+  fallow_bare:
+    label: Fallow / bare
+    kc_ini: 0.15
+    kc_mid: 0.15
+    kc_end: 0.15
+    kc_mid_range: [0.10, 0.20]
+    kc_end_range: [0.10, 0.20]
+    stage_days_reference: {ini: 240, dev: 0, mid: 0, late: 0}
+    root_depth_m: 0.30
+    depletion_fraction_p: 0.50
+    ky_season: 0.0
+
+# Maps the phenology clusters produced by 03_phenology.py onto the crops above.
+# Double-cropped parcels get a SEQUENCE: wheat first, then the second crop.
+cluster_crop_map:
+  winter_wheat:                  [winter_wheat]
+  cotton:                        [cotton]
+  perennial_orchard_or_lucerne:  [perennial]
+  other_summer_crop:             [other_summer_crop]
+  fallow_bare:                   [fallow_bare]
+  winter_wheat_then_second_crop: [winter_wheat, second_crop_maize]

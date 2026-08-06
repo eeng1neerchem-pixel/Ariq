@@ -1,0 +1,71 @@
+# Field-side irrigation parameters. Conveyance losses live in network.yaml.
+
+application_efficiency:
+  # Fraction of water delivered to the field inlet that reaches the root zone.
+  # Furrow irrigation on the medium-textured soils of the Hungry Steppe.
+  # Range from FAO-56 Annex and from Uzbek field studies of furrow systems;
+  # the spread is swept in the sensitivity analysis rather than assumed away.
+  method: furrow
+  value: 0.60
+  range: [0.55, 0.65]
+  # Source: Allen et al. (1998) FAO-56; Brouwer, C., Prins, K., Heibloem, M.
+  # (1989) "Irrigation Water Management: Irrigation Scheduling", FAO Training
+  # Manual 4, which gives 55-65% field application efficiency for furrow.
+
+effective_rainfall:
+  # USDA Soil Conservation Service method, as reproduced in FAO-56 and in
+  # Dastane, N.G. (1978) "Effective rainfall in irrigated agriculture",
+  # FAO Irrigation and Drainage Paper 25.
+  #   P_eff = P * (125 - 0.2 * P) / 125     for P <= 250 mm/month
+  #   P_eff = 125 + 0.1 * P                 for P >  250 mm/month
+  # Applied on a monthly total, then distributed across that month's decades
+  # in proportion to their measured rainfall.
+  method: usda_scs
+  threshold_mm: 250.0
+  # Season rainfall here is ~84 mm against ~1330 mm ET0, so effective rainfall
+  # is a small correction. It is still applied rather than dropped, because
+  # most of it falls in March-April when winter wheat is actively growing.
+
+et0_bias:
+  # ERA5 does not model irrigation. Over a heavily irrigated district it
+  # simulates a drier, hotter surface than exists on the ground, which raises
+  # vapour pressure deficit and inflates reference ET. The bias is documented
+  # for irrigated semi-arid regions and runs on the order of 10-25% high.
+  #
+  # We do NOT correct for this silently. ET0 is swept as a multiplier in the
+  # M4 sensitivity analysis so the effect on the savings figure is visible
+  # rather than buried in a tuned constant.
+  #
+  # Relevant reading:
+  #   Ozdogan, M. et al. (2010), "Simulating the effects of irrigation over
+  #   the United States in a land surface model based on satellite-derived
+  #   agricultural data", J. Hydrometeorology -- unirrigated land surface
+  #   schemes overstate atmospheric demand over irrigated land.
+  multiplier: 1.00
+  range: [0.80, 1.00]
+
+soil:
+  # Hungry Steppe soils are predominantly irrigated meadow-serozems, silt loam
+  # to silty clay loam. Used for the root-zone capacity constraint in M4.
+  texture: silt_loam
+  # Total available water, mm of water per m of soil depth.
+  # FAO-56 Table 19 gives 140-230 mm/m for silt loam; midpoint taken.
+  taw_mm_per_m: 185.0
+  taw_mm_per_m_range: [140.0, 230.0]
+
+stage_detection:
+  # Stage transitions are derived from each field's own NDVI curve rather than
+  # from a calendar. Thresholds are fractions of that field's own NDVI range
+  # (min-max normalized), so they are robust to absolute vigour differences.
+  #
+  # FAO-56 stages map onto the NDVI curve as:
+  #   initial     - before the canopy starts closing
+  #   development - the rising limb
+  #   mid-season  - the plateau at full canopy
+  #   late        - the declining limb through senescence to harvest
+  emergence_fraction: 0.20     # rising past this = development begins
+  full_canopy_fraction: 0.85   # reaching this = mid-season begins
+  senescence_fraction: 0.85    # falling below this = late season begins
+  harvest_fraction: 0.25       # falling below this = season over
+  # A cycle shorter than this many decades is noise, not a crop.
+  min_cycle_decades: 3

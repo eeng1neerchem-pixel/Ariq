@@ -188,11 +188,82 @@ from 8 and 23 April. Overall 8.7% of parcel-decade cells are interpolated.
 
 ## 6. Water demand
 
-*(M3 — to be completed)*
+FAO-56 single crop coefficient: `ETc = Kc × ET0`, `net = ETc − P_eff`,
+`gross = net / application efficiency`. Coefficients and citations in
+`config/crop_coefficients.yaml`; efficiency and soil in `config/irrigation.yaml`.
 
-Sanity anchor: ICWC reports specific water consumption in the Syr Darya basin
-at **10.4 thousand m³/ha**. The district total will be checked against this;
-a discrepancy beyond ~2× is treated as a bug, not a finding.
+Effective rainfall by the USDA SCS method (FAO-25), applied monthly then split
+across decades in proportion to measured rainfall. Season rainfall is 84 mm
+against 1,331 mm ET0, of which 80 mm is effective — a small correction, but
+applied because most of it falls in March–April while wheat is growing.
+
+Application efficiency 0.60 (furrow), range 0.55–0.65, swept in sensitivity.
+
+### Stage transitions are derived per field, not from a calendar
+
+This is the part worth defending in the deck. Each field's FAO-56 stage
+boundaries come from its own NDVI curve, so a late-planted field gets a late
+development stage. Two corrections were needed to make it work, both found by
+inspecting curves rather than by assumption:
+
+**Stage search is anchored to each field's NDVI peak, not to the first
+threshold crossing.** On a bare pre-planting baseline NDVI is flat and noisy,
+so a single speckly decade trips a first-crossing test. Measured: that put
+**225 of 360 cotton parcels "in the ground" in March**, months before cotton is
+planted, and inflated cotton ETc by roughly 150 mm. Walking outward from the
+peak finds the last sustained rise, which is the real emergence. Planting is
+then back-dated from emergence by the published initial-stage length, which
+places cotton planting in late April without any calendar being hardcoded.
+
+**Harvest is bounded by the published late-stage length, not by an NDVI
+threshold.** After harvest the signal here does not return to bare soil —
+next season's winter wheat is sown in October, so NDVI climbs again. Measured:
+cotton ends the season at 0.56 normalized against a 0.25 harvest threshold, so
+a threshold test never fires and Kc stays switched on all autumn. Onset of
+senescence is still taken from NDVI; only the end is bounded by FAO-56 Table 11.
+
+### Result and the sanity check
+
+| crop | parcels | ha | ETc mm | net mm | gross m³/ha |
+|---|---|---|---|---|---|
+| cotton | 491 | 11,183 | 915–963 | 893–926 | 14,891–15,437 |
+| perennial | 135 | 3,440 | 1,094 | 1,024 | 17,069 |
+| winter wheat | 173 | 4,054 | 356 | 286 | 4,762 |
+| wheat + second crop | 255 | 6,571 | 742 | 668 | 11,132 |
+
+**District total: 25,248 ha, 316 Mm³ gross at the field, 12,513 m³/ha.**
+
+Against the ICWC Syr Darya basin figure of **10.4 thousand m³/ha**, this is
+**1.20×** — inside the 2× band the spec sets as the debugging trigger.
+
+But the comparison deserves more care than a ratio. The ICWC figure is
+*specific water consumption*: what is actually withdrawn per irrigated
+hectare, including conveyance loss. Our figure is *full crop water
+requirement* at the field, before conveyance. Those are not the same quantity,
+and ours being higher is a substantive claim, not just a rounding difference.
+
+Two things could produce it, and both are probably true in part:
+
+1. **The district runs a deficit.** After conveyance losses, actual field
+   delivery in the basin is likely 6,500–7,300 m³/ha against our 12,513 m³/ha
+   requirement. Deficit irrigation is well documented in Uzbekistan and shows
+   up in below-potential cotton yields. If so, fields here are *already*
+   water-stressed, which is the reason scheduling matters rather than an
+   embarrassment for the model.
+2. **ERA5 overstates ET0 over irrigated land.** ERA5 does not model
+   irrigation, so it simulates a drier, hotter surface than exists, raising
+   vapour pressure deficit and inflating reference ET — a documented bias of
+   order 10–25% for irrigated semi-arid regions.
+
+Cotton is where the gap is widest: our net 8,900–9,300 m³/ha against published
+Uzbek net cotton norms of roughly 5,000–7,000 m³/ha.
+
+**We do not correct for this silently.** ET0 carries a multiplier with range
+0.80–1.00 that is swept in the M4 sensitivity analysis, so its effect on the
+savings figure is visible on screen rather than buried in a tuned constant.
+This also makes the service-level sweep more informative, not less: the real
+district plausibly operates at 50–60% of full ETc, and the sweep shows exactly
+that curve.
 
 ## 7. Network and conveyance
 
