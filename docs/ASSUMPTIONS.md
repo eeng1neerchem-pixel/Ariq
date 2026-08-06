@@ -115,6 +115,77 @@ surveyed outer boundaries, and the oversized blocks are subdivided by NDVI
 segmentation. Sub-parcel boundaries produced this way are `derived`, not
 `measured`, and are tagged as such.
 
+**Segmentation method: SLIC, not felzenszwalb.** The spec suggested watershed
+or felzenszwalb. Felzenszwalb was tried first and measured on 12 representative
+blocks; it is bimodal on this imagery and has no usable operating point:
+
+| scale | segments | median segment | block area retained |
+|---|---|---|---|
+| 500 | 991 | 0.0 ha | 80% |
+| 1,500 | 329 | 0.0 ha | 20% |
+| ≥4,000 | 12 | 87.8 ha | 4% (no split at all) |
+
+Its `scale` parameter interacts with the normalized NDVI dynamic range, so it
+jumps from pixel confetti straight to leaving blocks undivided. SLIC takes the
+number of segments directly, so field size is *set* rather than discovered. It
+is the same library (scikit-image) and the same superpixel family, so this is a
+substitution within the spec's intent rather than a new dependency.
+
+**Target field size is calibrated, not chosen.** The 285 OSM-surveyed parcels
+in this district that pass the 0.5–50 ha filter have a **median area of
+24.3 ha**. Subdivided blocks are cut to that same size. The alternative — 40 ha
+sub-parcels — would have kept the total field count under the spec's 800, but
+only by making fields larger than the 75th percentile of the ones actually
+surveyed here. Field size is a physical property of the district, not a budget.
+
+SLIC compactness is 0.5, measured: it retains 98.5% of block area against 77%
+at 0.12 and 63% at 0.05. Lower compactness follows NDVI edges but produces
+ragged shapes that then fail the sliver filter, throwing away irrigated land.
+
+**Result: 1,054 parcels, 25,248 ha, 93.8% of the mapped farmland retained**
+(280 surveyed + 774 segmented). Median 23.4 ha, p10 12.1, p90 39.2 — matching
+the surveyed distribution. This **exceeds the spec's 200–800 target by ~30%**,
+a consequence of calibrating to real field size; flagged rather than tuned away.
+
+## 5b. Crop typing
+
+K-means (k=5) on min-max normalized decadal NDVI curves, so clustering keys on
+curve *shape* — when the crop grows — rather than absolute vigour. Clusters are
+named afterwards by matching their mean curve to published phenology.
+
+**This is unvalidated and no accuracy figure is computed.** There is no ground
+truth for this district. The claim is "these five phenology groups exist and
+their shapes match these published descriptions", not "these fields grow these
+crops."
+
+| cluster | inferred | parcels | ha | peak |
+|---|---|---|---|---|
+| 1 | winter wheat then second crop | 255 | 6,571 | May |
+| 3 | cotton | 360 | 8,303 | Aug |
+| 4 | winter wheat | 173 | 4,054 | Apr |
+| 2 | perennial (orchard or lucerne) | 135 | 3,440 | Aug |
+| 0 | cotton | 131 | 2,880 | Jul |
+
+Two findings from the curves that change the model downstream:
+
+**Double cropping is present and is detected explicitly.** Cluster 1 peaks at
+NDVI 0.94 in May like textbook winter wheat, collapses to 0.25 by early July at
+harvest — and then climbs again to 0.83 in September. That is a second crop
+planted on the same parcel after the wheat. Applying a wheat Kc curve that ends
+in June to those 255 parcels (6,571 ha, a quarter of the irrigated area) would
+understate their seasonal water demand by roughly a whole crop. Detection is by
+two separated peaks with a trough between; thresholds in `processing.yaml`.
+
+**The perennial cluster is deliberately hedged.** Cluster 2 never drops below
+0.48 and holds cover all season, which is orchard-like, but it has a mid-season
+dip more typical of lucerne cut for fodder. Orchard and lucerne cannot be told
+apart from NDVI shape alone, so the label says so. Both are season-long water
+users, which is what matters for the Kc curve.
+
+One decade, **2025-04-D2 (11–20 April)**, has no usable imagery — the only
+scenes are 78–100% cloud and one tile is missing entirely. It is interpolated
+from 8 and 23 April. Overall 8.7% of parcel-decade cells are interpolated.
+
 ## 6. Water demand
 
 *(M3 — to be completed)*

@@ -12,7 +12,12 @@ import argparse
 import json
 import os
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
+
+# Dates are fetched in parallel; the work is network-bound, not CPU-bound.
+# Kept modest to stay well inside anonymous rate limits on the public bucket.
+S2_WORKERS = 6
 
 # Anonymous access to the public Sentinel-2 COG bucket, and stop GDAL from
 # listing the whole bucket directory on every open.
@@ -202,14 +207,14 @@ def fetch_s2() -> None:
              ("scl", "uint8", Resampling.nearest)]
 
     outdir = RAW / "s2"
-    done, skipped = 0, 0
     dates = sorted(by_date)
-    for i, dstr in enumerate(dates, 1):
+
+    def build_date(dstr: str):
+        """Mosaic one date. Returns (dstr, status, coverage%)."""
         items = by_date[dstr]
         paths = {b: outdir / dstr / f"{b}.tif" for b, _, _ in specs}
         if all(p.exists() and p.stat().st_size > 0 for p in paths.values()):
-            skipped += 1
-            continue
+            return dstr, "cached", None
         (outdir / dstr).mkdir(parents=True, exist_ok=True)
         cov = 0.0
         for band, dtype, rs in specs:
@@ -222,11 +227,31 @@ def fetch_s2() -> None:
                                **profile) as dst:
                 dst.write(arr, 1)
             tmp.replace(paths[band])
-        done += 1
-        log(f"  [{i:3d}/{len(dates)}] {dstr}  {len(items)} tiles  "
-            f"coverage {cov:5.1f}%", 1)
+        return dstr, "wrote", cov
 
-    log(f"  wrote {done} dates, {skipped} already cached")
+    # Each date is independent and the work is network-bound, so a thread pool
+    # cuts wall-clock roughly linearly. GDAL dataset handles are opened inside
+    # each worker, which is the thread-safe usage.
+    done = skipped = failed = 0
+    with ThreadPoolExecutor(max_workers=S2_WORKERS) as pool:
+        futures = {pool.submit(build_date, d): d for d in dates}
+        for i, fut in enumerate(as_completed(futures), 1):
+            dstr = futures[fut]
+            try:
+                _, status, cov = fut.result()
+            except Exception as e:  # noqa: BLE001 - one bad date must not stop the run
+                failed += 1
+                log(f"  [{i:3d}/{len(dates)}] {dstr}  FAILED: {e}", 1)
+                continue
+            if status == "cached":
+                skipped += 1
+                continue
+            done += 1
+            log(f"  [{i:3d}/{len(dates)}] {dstr}  {len(by_date[dstr])} tiles  "
+                f"coverage {cov:5.1f}%", 1)
+
+    log(f"  wrote {done} dates, {skipped} already cached"
+        + (f", {failed} FAILED (rerun to retry)" if failed else ""))
 
     # Decadal coverage: the optimizer needs at least one usable scene per decade.
     y0, m0, d0 = map(int, str(CFG["season"]["start"]).split("-"))

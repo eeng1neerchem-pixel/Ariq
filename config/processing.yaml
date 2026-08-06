@@ -1,0 +1,121 @@
+# Image processing, parcel derivation and phenology parameters.
+# No numeric choice below is arbitrary; each carries its reason.
+
+scl:
+  # Sentinel-2 Scene Classification Layer codes (ESA S2 PDGS product spec,
+  # L2A Algorithm Theoretical Basis Document, table "SCL classification").
+  # Kept: surfaces we can compute a meaningful NDVI over.
+  valid_classes:
+    - 4    # vegetation
+    - 5    # not vegetated / bare soil
+    - 6    # water
+    - 7    # unclassified
+  # Rejected: 0 no-data, 1 saturated/defective, 2 dark area, 3 cloud shadow,
+  # 8 cloud medium probability, 9 cloud high probability, 10 thin cirrus,
+  # 11 snow/ice. Class 2 is rejected because dark-area pixels in this district
+  # are usually shadow, not genuine dark surface.
+
+ndvi:
+  # Reflectance is stored as scaled integers; L2A COGs on Element84 use
+  # BOA_ADD_OFFSET = -1000 for processing baseline 04.00 onward (ESA notice
+  # of 2022-01-25). Applied before computing NDVI, otherwise NDVI is biased.
+  reflectance_scale: 10000.0
+  reflectance_offset: -1000.0
+  offset_applies_from: 2022-01-25
+  # A parcel-decade is dropped if fewer than this fraction of its pixels are
+  # cloud-free. Below ~30% the parcel mean is dominated by whichever corner
+  # happened to be clear.
+  min_valid_pixel_fraction: 0.30
+  # Physically NDVI is [-1, 1]; values outside this are noise or bad pixels.
+  clip_range: [-1.0, 1.0]
+
+segmentation:
+  # Used only to subdivide oversized OSM farmland blocks. Small parcels keep
+  # their surveyed boundaries untouched.
+  # Blocks above this are treated as aggregated units, not single fields.
+  oversize_threshold_ha: 50.0
+  # SLIC rather than felzenszwalb. Measured on 12 representative blocks,
+  # felzenszwalb is bimodal on this imagery: at scale >=4000 it returns the
+  # block undivided, and at scale 500 it returns pixel-scale confetti (median
+  # segment 0.0 ha, 80% of area lost to the size filter). It offers no usable
+  # setting in between because its scale parameter interacts with the
+  # normalized NDVI dynamic range. SLIC takes the number of segments directly,
+  # so field size is set rather than discovered. Still scikit-image, still a
+  # superpixel method on the same composite.
+  method: slic
+  # Target sub-parcel size. n_segments per block = block_ha / this.
+  # Calibrated, not chosen: the 285 OSM-surveyed parcels inside this district
+  # that pass the 0.5-50 ha filter have a median area of 24.3 ha. That is what
+  # a field is here, so subdivided blocks are cut to the same size rather than
+  # to whatever number keeps the parcel count tidy.
+  target_field_ha: 24.0
+  # SLIC compactness: higher gives blockier, more field-like shapes; lower
+  # follows NDVI boundaries at the cost of ragged edges that then fail the
+  # sliver filter. Measured over 12 blocks: 0.5 retains 98.5% of block area,
+  # 0.12 retains 77%, 0.05 retains 63%. Real fields are blocky, so this both
+  # looks right and keeps the irrigated area intact.
+  slic_compactness: 0.5
+  sigma: 1.0
+  # Dates used to build the multi-temporal segmentation image. Fields growing
+  # different crops separate on their phenology, not on a single-date texture.
+  composite_months: [5, 6, 7, 8]
+
+parcels:
+  # Plausible irrigated field size. Below 0.5 ha the parcel is likely a garden
+  # or a digitizing artifact; above 50 ha it is an aggregated block.
+  min_area_ha: 0.5
+  max_area_ha: 50.0
+  # Polsby-Popper compactness, 4*pi*A/P^2. Real fields are blocky; long thin
+  # slivers are segmentation artifacts or canal margins.
+  min_compactness: 0.15
+
+crop_typing:
+  # K-means on normalized decadal NDVI curves. Cluster-to-crop assignment is by
+  # curve shape against published phenology, NOT by ground truth -- there is
+  # none for this district. See provenance: crop_type_inferred.
+  n_clusters: 5
+  random_state: 42
+  # Expected phenology signatures, used to name clusters after fitting.
+  # Winter wheat peaks Apr-May, harvested by late June.
+  # Cotton is planted late April, peaks Jul-Aug.
+  # Orchards hold high NDVI across the whole season.
+  signatures:
+    winter_wheat:
+      peak_months: [4, 5]
+      senescent_by_month: 7
+    cotton:
+      peak_months: [7, 8]
+      emerges_after_month: 5
+    orchard:
+      peak_months: [6, 7, 8]
+      min_season_mean_ndvi: 0.45
+  # Thresholds for naming clusters from their mean curve. Bare/fallow land sits
+  # near the soil line; NDVI 0.20 is the conventional bare-soil ceiling for
+  # semi-arid surfaces and separates unplanted parcels from any real canopy.
+  fallow_max_season_mean_ndvi: 0.20
+  # A crop is "senescent" once it drops below this fraction of its own peak.
+  senescence_fraction: 0.55
+  # Windows used to score early-season versus late-season vigour, by month.
+  early_window_months: [4, 5]
+  late_window_months: [7, 8]
+
+  # Double cropping. Observed in this district: a cluster peaks in April-May
+  # like winter wheat, collapses through June at harvest, then climbs again to
+  # a second peak in Aug-Sep. That is a second crop planted on the same parcel.
+  # It must be detected, because applying a wheat Kc curve that ends in June to
+  # a parcel that is irrigated again through September understates its seasonal
+  # demand by roughly a whole crop.
+  double_crop:
+    first_peak_months: [4, 5]
+    second_peak_months: [8, 9]
+    # The trough between the two peaks must fall to at least this fraction of
+    # the lower peak, otherwise it is one continuous canopy, not two crops.
+    max_trough_fraction: 0.60
+    # The second peak must reach at least this fraction of the first.
+    min_second_peak_fraction: 0.70
+    trough_months: [6, 7]
+
+  # Perennial cover: never senesces. Orchard and lucerne both look like this
+  # and cannot be told apart from NDVI shape alone, so the label is hedged.
+  perennial:
+    min_floor_fraction: 0.45   # season minimum, as a fraction of its own peak
