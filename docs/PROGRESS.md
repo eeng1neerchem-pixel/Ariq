@@ -78,3 +78,41 @@ reanalysis does not model irrigation. Rather than tune a constant to close the
 gap, ET0 carries a 0.80–1.00 multiplier that M4 sweeps, so the effect on the
 savings number is on screen. Nothing about conveyance, the canal graph, or the
 optimizer exists yet.
+
+## M4 — Network and optimizer (2026-08-06)
+
+**Works.** `05_network.py` builds a directed acyclic graph of 180 noded
+reaches over 363 km, orients it by traversal from the headworks, classifies
+canal order from topology, assigns per-reach seepage, and snaps every field to
+its serving reach. `06_optimize.py` runs the LP on 735 fields × 24 decades
+(17,640 decision variables) with hard cumulative service constraints, canal
+capacity per reach per decade, headworks seasonality, root-zone capacity and a
+minimum irrigation interval. `07_export.py` emits static GeoJSON/JSON.
+
+Headline, on identical water: the worst-served field goes from 0.310 to 0.762,
+and hectares below 70% service go from 8,892 to zero.
+
+**Three corrections, each of which would have shipped a wrong number.**
+Initial soil moisture was missing, which made a cumulative service constraint
+bite in decade 0 and zero out any field whose rotation turn fell later; that
+alone moved the apparent saving from 49.5% to 8.6%. The service metric was
+measuring per-decade min(delivered, demand), which discards most of a furrow
+application and reported achieved service below the level the LP was
+constrained to meet. And the direct max-min LP was degenerate — CBC dumped
+everything into decade 0 and reported 0.196 while using 13 of 185 Mm³ — so it
+is now solved by bisection on the well-behaved minimize-withdrawal LP.
+
+**The comparison itself had to be reframed, and the sensitivity sweep is what
+caught it.** Comparing at equal service level against a norm-anchored baseline
+cancels algebraically: baseline withdrawal is pinned by the published norm
+(standard deviation exactly zero across 32 samples) while optimized withdrawal
+floats with the seepage assumption. The resulting "saving" ranged −5.1% to
++20.8% and correlated −0.92 with seepage — an artifact, not a finding. The
+primary claim now holds water fixed and asks what it buys.
+
+**Still fake.** Every network coefficient is modeled: no cross-section
+surveyed, no discharge measured, no gate instrumented. The last mile is
+literally invented geometry — OSM maps no tertiary ditches, so the median
+1,271 m from reach to field is modeled as earthen ditch. 29% of derived
+farmland lies outside the connected network and is excluded entirely. No
+dashboard yet.

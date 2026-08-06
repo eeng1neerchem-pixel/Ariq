@@ -53,6 +53,22 @@ soil:
   taw_mm_per_m: 185.0
   taw_mm_per_m_range: [140.0, 230.0]
 
+initial_soil_water:
+  # The root zone is not empty on 1 March. Winter precipitation recharges it,
+  # and leaching irrigation (promyvnoy poliv) to flush salts is standard
+  # practice across Uzbekistan in winter, which fills the profile close to
+  # field capacity before the season starts.
+  #
+  # This matters more than it looks. Without it, a cumulative service
+  # constraint bites in the very first decade: any field whose rotation turn
+  # falls later scores zero service for the whole season no matter how well it
+  # is irrigated afterwards. That is an artifact of the model start date, not a
+  # real failure of the schedule, and it inflates the apparent saving.
+  #
+  # Expressed as a fraction of readily available water in the root zone.
+  fraction_of_raw: 0.80
+  range: [0.60, 1.00]
+
 stage_detection:
   # Stage transitions are derived from each field's own NDVI curve rather than
   # from a calendar. Thresholds are fractions of that field's own NDVI range

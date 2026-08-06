@@ -267,7 +267,66 @@ that curve.
 
 ## 7. Network and conveyance
 
-*(M4 — to be completed. Coefficients in `config/network.yaml`.)*
+Coefficients in `config/network.yaml`, each with a citation and a range.
+**Every value in this section is modeled.** No cross-section has been surveyed,
+no discharge measured, no gate instrumented anywhere in this district.
+
+### Flow direction is topological, and the DEM cannot do it
+
+This was measured rather than assumed. Fitting a plane to Copernicus GLO-30
+over the district:
+
+| quantity | measured |
+|---|---|
+| total relief across district | 32.0 m |
+| regional gradient | **0.564 m/km** |
+| residual scatter about the plane | **1.28 m** (1σ) |
+| downhill bearing | 331° (NNW) |
+
+Over a 1 km canal reach the elevation signal is 0.56 m and the DEM noise is
+1.28 m — **the noise is 2.3× the signal**. Differencing GLO-30 elevations
+across a reach here produces close to random directions.
+
+So the DEM is used only to locate the upstream end of the network at kilometre
+scale, and direction is then propagated by graph traversal outward from the
+headworks. The result is a DAG.
+
+### Result
+
+Network noded at true intersections (not endpoint-snapped): 180 reaches,
+363 km, 25 components, largest 234 km. Only the connected component is
+modeled. Canal order is from topology — how much network length lies
+downstream of each reach — because only one canal in the district carries a
+name tag, so OSM tags give almost no ordering information.
+
+| order | reaches | km | loss %/km | capacity m³/s |
+|---|---|---|---|---|
+| main | 22 | 46.2 | 0.8 | 25.0 |
+| distributary | 25 | 60.7 | 2.0 | 4.0 |
+| field ditch | 75 | 127.4 | 4.5 | 0.6 |
+
+### The unmapped last mile
+
+The median field centroid sits **1,271 m** from the nearest mapped reach. OSM
+does not map tertiary ditches in this district. Water plainly does not travel
+that distance for free, so an unmapped earthen ditch is modeled from the
+mapped reach to the field at the field-ditch seepage rate. Treating that
+distance as lossless would flatter every downstream result, because earthen
+tertiary ditches are exactly where conveyance loss is worst.
+
+| conveyance, headworks → field inlet | median |
+|---|---|
+| mapped network | 0.789 |
+| unmapped last mile | 0.963 |
+| **combined** | **0.754** |
+
+Combined with furrow application efficiency of 0.60, overall system efficiency
+is **0.45** — consistent with published Uzbek figures of roughly 0.45–0.55,
+which is a useful independent check on the whole chain.
+
+**Command area: 735 fields, 17,823 ha (71% of derived farmland).** The other
+319 fields (7,425 ha) lie more than 2 km from any reach of the connected
+network and are excluded rather than served by an invented canal.
 
 ## 8. Optimizer formulation
 
@@ -290,3 +349,59 @@ current practice rather than a strawman of our own design.
 Savings are reported as a **range** from a sensitivity sweep over both seepage
 coefficients and canal capacity. Capacity is included because it is what
 actually binds the schedule and is no better constrained than seepage.
+
+### Initial soil moisture, and why it changed the answer by 40 points
+
+The root zone is not empty on 1 March. Winter precipitation recharges it, and
+leaching irrigation to flush salts is standard practice across Uzbekistan,
+which fills the profile close to field capacity before the season opens. It is
+modeled at 0.80 of readily available water, range 0.60–1.00.
+
+Omitting it is not a small error. A cumulative service constraint then bites in
+the very first decade: any field whose rotation turn falls later scores zero
+service for the entire season no matter how well it is irrigated afterwards.
+That is an artifact of where the model starts, not a failure of the schedule.
+With it omitted the apparent saving was **49.5%**; with it included, **8.6%**.
+A 49.5% headline would not have survived one question from a water engineer.
+
+### Why the headline comparison is "same water", not "same service"
+
+The equal-service comparison **cancels algebraically** against a norm-anchored
+baseline, and the sensitivity sweep is what exposed it. If the baseline
+withdraws a fixed N (it is pinned to the published norm), its service is
+approximately N·eff/demand, so matching that service costs
+(N·eff/demand)·demand/eff = N. The saving tends to zero by construction.
+
+Measured, over 32 samples: baseline withdrawal had a standard deviation of
+**exactly zero** (185.4 Mm³ in every sample) while optimized withdrawal ranged
+146.8–194.8 Mm³ purely with the seepage assumption. The resulting "saving" was
+8.1% median but ranged **−5.1% to +20.8%**, correlated −0.92 with the seepage
+coefficient. That is not a finding about scheduling; it is an artifact of
+comparing a pinned quantity against a floating one.
+
+**The primary comparison therefore holds the water fixed and asks what it
+buys.** This does not cancel, and it is the question a WCA is actually judged
+on: not the district mean, but whether the tail-end farmer got water.
+
+| on identical water (185.4 Mm³) | baseline | optimized |
+|---|---|---|
+| worst-served field | 0.310 | **0.762** |
+| 10th percentile field | 0.495 | **0.762** |
+| mean service | 0.712 | 0.767 |
+| yield loss (FAO-33) | 0.271 | **0.222** |
+| hectares below 70% service | 8,892 | **0** |
+
+The equal-service saving is retained as a secondary figure, with its structural
+weakness stated rather than hidden.
+
+**Solver note.** The max-min problem is solved by bisection on the service
+level using the minimize-withdrawal LP, not by a direct max-min LP with
+service as a decision variable. The direct form is badly degenerate: once the
+minimum service reaches its maximum, every feasible allocation is equally
+optimal, so CBC returns an arbitrary vertex. In practice it dumped the whole
+allocation into decade 0 against the headworks cap, left the other 23 decades
+empty, starved the binding field and reported a minimum service of 0.196 while
+using 13 of 185 Mm³. Bisection reuses the LP whose objective actually
+discriminates between solutions.
+
+Ky (FAO-33) is used to **report** yield loss, not to weight the objective.

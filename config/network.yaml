@@ -1,0 +1,155 @@
+# Canal network: conveyance losses, capacities, flow direction and supply.
+#
+# EVERY VALUE HERE IS MODELED. There is no gate telemetry, no flow meter and no
+# surveyed cross-section anywhere in this district. These are published
+# engineering coefficients applied to public canal geometry. Each carries an
+# uncertainty range, and the ranges are swept in the sensitivity analysis
+# rather than being decoration.
+
+flow_direction:
+  # NOT from per-edge DEM gradient. Measured on this district's Copernicus
+  # GLO-30 data: the regional plane fitted over the whole district gives a
+  # gradient of 0.564 m/km, while the residual scatter about that plane is
+  # 1.28 m standard deviation. Over a 1 km canal reach the noise is therefore
+  # 2.3x the signal, so differencing elevations across a reach yields a
+  # direction that is close to random.
+  #
+  # Instead: fit the regional plane, use it only to identify which end of the
+  # network is upstream, then propagate direction by graph traversal outward
+  # from the headworks. Direction is topological; the DEM is a tie-breaker at
+  # kilometre scale only.
+  method: traversal_from_headworks
+  regional_gradient_m_per_km: 0.564     # measured, this district
+  dem_residual_std_m: 1.28              # measured, this district
+  downhill_bearing_deg: 331             # measured; water moves NNW
+
+canal_order:
+  # OSM tags carry almost no ordering information here: only one canal in the
+  # district has a name tag. Order is therefore derived from topology --
+  # how much of the network's total length sits downstream of each reach --
+  # with the OSM waterway tag used as a prior.
+  #
+  # Thresholds are fractions of total downstream length served.
+  main_min_downstream_fraction: 0.25
+  distributary_min_downstream_fraction: 0.04
+  # Anything below the distributary threshold is a field ditch.
+
+conveyance_loss:
+  # Seepage as a percentage of the flow entering a reach, lost per kilometre.
+  # Sources:
+  #   Bos, M.G. & Nugteren, J. (1990). "On Irrigation Efficiencies",
+  #     ILRI Publication 19, Wageningen -- conveyance efficiency by canal order.
+  #   Kraatz, D.B. (1977). "Irrigation Canal Lining", FAO Land and Water
+  #     Development Series No. 1 -- seepage rates for earthen vs lined canals.
+  # Assumed lining status: main canals partially lined, distributaries and
+  # field ditches earthen. This is an ASSUMPTION -- lining status is not
+  # recorded in OSM for this district and was not verified.
+  percent_per_km:
+    main:          {value: 0.8, range: [0.4, 1.5], assumed_lining: partial}
+    distributary:  {value: 2.0, range: [1.0, 3.5], assumed_lining: earthen}
+    field_ditch:   {value: 4.5, range: [2.5, 8.0], assumed_lining: earthen}
+
+unmapped_tertiary:
+  # OSM does not map the last-mile field ditches in this district: the median
+  # field centroid sits 1,271 m from the nearest mapped reach. Water plainly
+  # does not teleport that distance, so an unmapped tertiary ditch is modeled
+  # from the mapped reach to the field, at the field-ditch seepage rate.
+  #
+  # Treating that distance as lossless would flatter every result, because it
+  # would hide the leakiest part of the system -- earthen tertiary ditches are
+  # where conveyance loss is worst. This is MODELED, and tagged as such.
+  enabled: true
+  # Fields further than this from any reach in the connected network are
+  # excluded from the optimization rather than served by an invented canal.
+  max_field_to_canal_m: 2000
+
+capacity:
+  # Design discharge by canal order, m3/s. No cross-sections were surveyed;
+  # these are typical values for irrigation canals of each order in Central
+  # Asian systems. Capacity is what actually binds the schedule, so it is
+  # swept in sensitivity alongside seepage -- it is no better constrained.
+  m3_per_s:
+    main:          {value: 25.0, range: [15.0, 40.0]}
+    distributary:  {value:  4.0, range: [ 2.0,  8.0]}
+    field_ditch:   {value:  0.6, range: [ 0.3,  1.2]}
+
+headworks:
+  # The district offtake cannot exceed the main canal's own capacity. Seasonal
+  # availability then scales it: the Syr Darya is regulated upstream and
+  # irrigation releases follow the growing season rather than natural flow.
+  # Monthly multiplier on main canal capacity.
+  seasonal_availability:
+    3:  0.55    # March -- pre-season, wheat only
+    4:  0.75
+    5:  0.95
+    6:  1.00    # peak: cotton development plus second-crop planting
+    7:  1.00
+    8:  1.00
+    9:  0.85
+    10: 0.60    # post-harvest
+  # Source: qualitative seasonal pattern of irrigation releases in the Syr
+  # Darya basin. ASSUMED SHAPE -- no gauge record was used. Swept as a
+  # uniform multiplier in sensitivity.
+  availability_multiplier_range: [0.85, 1.15]
+
+scheduling:
+  # Rotation constraints, expressed in decades.
+  # A field cannot be irrigated in consecutive decades: furrow irrigation
+  # applies a large depth at once and the root zone cannot accept more.
+  min_decades_between_irrigations: 1
+  # Delivery cannot exceed what the root zone can hold. Root zone capacity is
+  # crop-specific (root depth x TAW x depletion fraction) and comes from
+  # crop_coefficients.yaml and irrigation.yaml. No runoff credit is given:
+  # water applied beyond root zone capacity is lost, not banked.
+  allow_runoff_credit: false
+
+optimizer:
+  # Hard service level rather than a penalty weight. See ASSUMPTIONS.md section
+  # 8 for why: a penalty form needs an m3-to-yield exchange rate that does not
+  # exist and would have to be invented, making the headline number a function
+  # of a constant we chose.
+  service_levels: [0.50, 0.60, 0.70, 0.80, 0.90, 1.00]
+  # The level reported as the headline comparison.
+  reference_service_level: 0.80
+  solver_time_limit_s: 300
+  solver_gap: 0.01
+
+baseline:
+  # Current practice: a fixed rotation delivering water in proportion to field
+  # area on a fixed calendar, ignoring crop stage. This is what the district
+  # actually does. Anchored to the published basin norm rather than invented,
+  # so the comparison is against documented practice, not a strawman.
+  method: fixed_rotation_area_proportional
+  published_norm_m3_per_ha: 10400     # ICWC, Syr Darya basin
+  norm_source: >
+    ICWC (Interstate Commission for Water Coordination of Central Asia),
+    Basin Water Organization "Syr Darya" -- specific water consumption for
+    irrigated agriculture in the Syr Darya basin.
+  # Number of rotation turns across the season; a field is served on a fixed
+  # cycle regardless of what it is growing.
+  rotation_period_decades: 3
+
+sensitivity:
+  # Parameters swept to produce a savings RANGE rather than a point estimate.
+  # A single confident number invites a hostile question; a range with stated
+  # assumptions survives one.
+  #
+  # Capacity is swept alongside seepage deliberately. Seepage is the obvious
+  # unknown, but capacity is what actually BINDS the schedule and is no better
+  # constrained -- no cross-section in this district has been surveyed.
+  n_samples: 32
+  random_state: 42
+  sweep:
+    # Multiplier on the exponent of per-reach survival. 1.0 is nominal; the
+    # bounds correspond to the low and high ends of the published seepage
+    # ranges above (e.g. main 0.4-1.5 %/km against a nominal 0.8).
+    conveyance_loss_scale: [0.50, 1.90]
+    # Multiplier on all canal capacities (main 15-40 against a nominal 25).
+    capacity_scale: [0.60, 1.60]
+    # Furrow application efficiency, from irrigation.yaml.
+    application_efficiency: [0.55, 0.65]
+    # ERA5 overstates ET0 over irrigated land because it does not model
+    # irrigation. Swept rather than corrected by a tuned constant.
+    et0_multiplier: [0.80, 1.00]
+    # Headworks seasonal availability, whose shape is assumed.
+    availability_multiplier: [0.85, 1.15]
