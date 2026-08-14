@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import pulp
 
-from common import INTERIM, load_config, log
+from common import INTERIM, load_config, log, node_key
 
 CFG = load_config("aoi")
 NET = load_config("network")
@@ -65,18 +65,30 @@ class Allocation:
         # routing: for each field, the reaches its water passes through and the
         # multiplier converting delivered volume into volume entering that reach
         self.routes = []
+        unreachable = []
         for _, f in self.fields.iterrows():
-            v = f.served_by[1]
+            v = node_key(f.served_by[1])
             try:
                 path = nx.shortest_path(self.D, self.head, v)
             except (nx.NetworkXNoPath, nx.NodeNotFound):
                 path = []
+                unreachable.append(f.field_id)
             eff = f.delivery_efficiency
             legs = []
             for a, b in zip(path[:-1], path[1:]):
                 # volume entering reach (a,b) per m3 delivered at the field
                 legs.append(((a, b), self.surv[a] / eff if eff > 0 else 0.0))
             self.routes.append(legs)
+
+        # An empty route means that field's water passes through no reach, which
+        # silently deletes it from every canal capacity constraint. Every field
+        # in the command area was snapped to an edge of this very graph, so this
+        # can only be a bug -- fail loudly rather than solve a weaker problem.
+        if unreachable:
+            raise RuntimeError(
+                f"{len(unreachable)} of {len(self.fields)} fields have no route "
+                f"from the headworks (e.g. {unreachable[:3]}). Canal capacity "
+                f"would be unconstrained. Check node key types.")
 
         self.edges = list(self.D.edges())
         self.eidx = {e: i for i, e in enumerate(self.edges)}
@@ -120,7 +132,14 @@ class Allocation:
         return net_eff * tert
 
     def headworks_cap(self, cap_scale: float, avail_mult: float) -> np.ndarray:
-        main = NET["capacity"]["m3_per_s"]["main"]["value"] * cap_scale
+        """Offtake limit per decade.
+
+        Taken from the reaches actually leaving the headworks node rather than
+        from a separate constant, so the offtake and the canal below it are
+        sized consistently and cannot disagree.
+        """
+        main = sum(d["capacity_m3s"] for _, _, d in
+                   self.D.out_edges(self.head, data=True)) * cap_scale
         av = NET["headworks"]["seasonal_availability"]
         mult = np.array([av[int(m)] for m in self.decades.month]) * avail_mult
         return main * mult * self.sec

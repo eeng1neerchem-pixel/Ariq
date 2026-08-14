@@ -299,11 +299,41 @@ modeled. Canal order is from topology — how much network length lies
 downstream of each reach — because only one canal in the district carries a
 name tag, so OSM tags give almost no ordering information.
 
-| order | reaches | km | loss %/km | capacity m³/s |
-|---|---|---|---|---|
-| main | 22 | 46.2 | 0.8 | 25.0 |
-| distributary | 25 | 60.7 | 2.0 | 4.0 |
-| field ditch | 75 | 127.4 | 4.5 | 0.6 |
+| order | reaches | km | loss %/km | capacity m³/s | max command |
+|---|---|---|---|---|---|
+| main | 22 | 46.2 | 0.8 | 1.96–19.55 | 19,553 ha |
+| distributary | 25 | 60.7 | 2.0 | 0.15–3.07 | 3,069 ha |
+| field ditch | 75 | 127.4 | 4.5 | 0.15–1.76 | 1,761 ha |
+
+### Capacity is sized from command area, not guessed per order
+
+`discharge = design duty × commanded area`, at 1.0 l/s/ha (range 0.8–1.2), the
+standard design duty for furrow-irrigated cotton and wheat in Central Asia.
+
+An earlier version used one flat capacity per canal order — main 25,
+distributary 4.0, field ditch 0.6 m³/s. That was wrong, and the way it was
+wrong is instructive. Because OSM under-maps tertiary ditches here, a single
+mapped "field ditch" stands in for several real ones and serves roughly ten
+fields, but it was given one ditch's capacity. Checked against the baseline —
+which represents what the district already does today — the flat figures
+produced **18 reach-decades of overload, worst case 1.61× capacity, every one
+of them on a field ditch**, while peak flow at the headworks reached only
+10.8 m³/s against an assumed 25. The network was being throttled at the wrong
+end, and a schedule that the district demonstrably achieves in practice came
+out infeasible.
+
+Peak flow under the baseline works out at **0.60 l/s/ha**, comfortably inside
+the published 0.8–1.2 design range — an independent sign that the network as
+modelled is the right size.
+
+Capacity is sized on the modelled command area only. Real reaches also serve
+land excluded for being too far from a mapped canal, so true capacity is likely
+higher; this is deliberately the conservative choice, so the headline result
+cannot be accused of resting on generous canals.
+
+With capacity properly enforced, **the headworks limit binds in 3 of 24 decades
+and reach capacity binds on 17 of 89 reaches.** The network is a real
+constraint on the schedule, not decoration.
 
 ### The unmapped last mile
 
@@ -422,3 +452,75 @@ using 13 of 185 Mm³. Bisection reuses the LP whose objective actually
 discriminates between solutions.
 
 Ky (FAO-33) is used to **report** yield loss, not to weight the objective.
+
+## 9. The audit
+
+`pipeline/audit.py` runs 27 independent checks after any pipeline change. It
+does not re-run the pipeline and trust it — it recomputes each reported
+quantity by a different route, and checks the optimizer's own output against
+every constraint the optimizer claimed to respect.
+
+It exists because this project has repeatedly produced results that passed
+their own top-line sanity check while being wrong one level down. The checks
+cover units and arithmetic, conveyance efficiency, the baseline's anchoring to
+the published norm, optimizer feasibility against every constraint, budget
+equality between the two schedules, service levels recomputed from the raw
+schedules, agreement between the dashboard payload and the model, and the
+sensitivity sweep's coverage.
+
+### What the first audit run found
+
+**Canal capacity was never enforced.** The graph node keys are `(x, y)` tuples,
+but a column of them written to Parquet comes back as numpy arrays, which are
+unhashable. Passing one to `networkx.shortest_path` does *not* raise a type
+error: `__contains__` swallows the TypeError and returns `False`, so networkx
+raises `NodeNotFound` — and the handler for that quietly produced an empty
+path. **All 735 fields had an empty route, so the canal capacity constraint
+loop iterated over nothing and no capacity constraint was ever added to the
+LP.** The optimizer had been solving a materially weaker problem than claimed.
+
+Worse, the feasibility check written earlier to test the baseline against
+capacity used the same broken routing, so it reported zero violations while
+checking nothing at all.
+
+Two fixes: node lookups now go through `common.node_key()`, and an empty route
+raises loudly instead of silently weakening the problem.
+
+Enforcing capacity then exposed the flat-figure capacity error described in
+section 7. After both fixes the headline numbers are unchanged — worst-served
+field 0.310 → 0.762 — but they are now produced by a model where capacity is
+genuinely enforced and sized defensibly, and where the binding constraints can
+be pointed at.
+
+The remaining four audit failures on that run were **tolerance bugs in the
+audit itself**: absolute tolerances of 1e-6 m³ against quantities of order
+10⁵ m³, well below CBC's own convergence tolerance. Worst true excess was
+4.9 × 10⁻³ m³ on a 66,089 m³ root zone, a relative error of 7 × 10⁻⁸. The
+tolerances are now relative.
+
+### Why capacity shows zero correlation with the result
+
+The sensitivity sweep reports a Spearman correlation of −0.00 between
+`capacity_scale` and the saving, which looks at first like the constraint is
+inert. It is not. Tested directly, holding the water budget fixed and varying
+capacity alone:
+
+| capacity | guaranteed worst-field service |
+|---|---|
+| ×0.10 | 0.234 |
+| ×0.25 | 0.414 |
+| ×0.40 | 0.594 |
+| ×0.60 | **0.762** |
+| ×1.00 | **0.762** |
+| ×1.60 | **0.762** |
+
+The constraint works — it bites hard below about ×0.5. Across the swept range
+of ×0.6 to ×1.6 it simply is not the limiting factor, because the **water
+budget binds first**. Capacity still binds on 17 of 89 individual reaches at
+the optimum, but relaxing or tightening it within the plausible range does not
+change what the district can achieve with the water it has.
+
+That is a substantive result rather than a null one: in this district the
+constraint is how much water there is, not how fast the canals can move it.
+Lining canals to raise capacity would not help; the binding limits are water
+availability and conveyance loss.

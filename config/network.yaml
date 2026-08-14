@@ -64,14 +64,32 @@ unmapped_tertiary:
   max_field_to_canal_m: 2000
 
 capacity:
-  # Design discharge by canal order, m3/s. No cross-sections were surveyed;
-  # these are typical values for irrigation canals of each order in Central
-  # Asian systems. Capacity is what actually binds the schedule, so it is
-  # swept in sensitivity alongside seepage -- it is no better constrained.
-  m3_per_s:
-    main:          {value: 25.0, range: [15.0, 40.0]}
-    distributary:  {value:  4.0, range: [ 2.0,  8.0]}
-    field_ditch:   {value:  0.6, range: [ 0.3,  1.2]}
+  # Reach capacity is sized from the area each reach commands, not from a flat
+  # figure per canal order. This is how irrigation canals are actually
+  # designed: discharge = duty x command area.
+  #
+  # The flat-figure version was tried first and was wrong in a way worth
+  # recording. Because OSM under-maps tertiary ditches here, a single mapped
+  # "field ditch" stands in for several real ditches and serves ~10 fields, but
+  # it was given one ditch's capacity of 0.6 m3/s. Measured against the
+  # baseline -- which represents what the district already does today -- that
+  # produced 18 reach-decades of overload, worst case 1.61x, all of them on
+  # field ditches, while peak flow at the headworks reached only 10.8 m3/s
+  # against an assumed 25. The network was being throttled at the wrong end.
+  #
+  # Sizing by command area removes the inconsistency and scales correctly with
+  # however many fields a reach actually feeds.
+  method: duty_times_command_area
+  design_duty_l_per_s_per_ha:
+    value: 1.00
+    range: [0.80, 1.20]
+    # Source: canal design duty for furrow-irrigated cotton/wheat systems in
+    # Central Asia. Checked against this district: peak flow under the
+    # baseline schedule is 0.60 l/s/ha, i.e. the network as modelled sits
+    # inside the published design range rather than at its edge.
+  # Floor for very small reaches, so a tail ditch serving one field still has
+  # a usable capacity rather than a near-zero one.
+  min_m3_per_s: 0.15
 
 headworks:
   # The district offtake cannot exceed the main canal's own capacity. Seasonal

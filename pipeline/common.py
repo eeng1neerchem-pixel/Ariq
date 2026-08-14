@@ -121,6 +121,20 @@ def overpass(query: str, dest: Path, cfg: dict) -> dict:
     raise RuntimeError(f"overpass failed for {dest.name}: {last}")
 
 
+def node_key(v) -> tuple:
+    """Coerce a graph node back to a hashable tuple.
+
+    Graph nodes are (x, y) tuples, but a column of them written to Parquet
+    comes back as numpy arrays, which are unhashable. Passing one to networkx
+    does NOT raise a type error -- `__contains__` swallows the TypeError and
+    returns False, so networkx raises NodeNotFound instead and any handler for
+    that quietly produces an empty path. That silently removed every canal
+    capacity constraint from the optimizer once already. Always route node
+    lookups through here.
+    """
+    return tuple(float(x) for x in v)
+
+
 def die(msg: str) -> None:
     log(f"\nERROR: {msg}")
     sys.exit(1)

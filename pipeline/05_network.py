@@ -173,7 +173,44 @@ def classify(D: nx.DiGraph) -> None:
         loss = NET["conveyance_loss"]["percent_per_km"][d["order"]]["value"]
         d["loss_pct_per_km"] = loss
         d["survival"] = (1.0 - loss / 100.0) ** (d["length_m"] / 1000.0)
-        d["capacity_m3s"] = NET["capacity"]["m3_per_s"][d["order"]]["value"]
+
+
+def assign_capacity(D: nx.DiGraph, fields: gpd.GeoDataFrame) -> None:
+    """Size each reach from the area it commands: discharge = duty x area.
+
+    Must run after fields are snapped, because a reach's capacity depends on
+    how much land sits below it. A flat figure per canal order is wrong here:
+    OSM under-maps tertiary ditches, so one mapped ditch stands in for several
+    real ones and feeds roughly ten fields.
+    """
+    cap = NET["capacity"]
+    duty = cap["design_duty_l_per_s_per_ha"]["value"]
+    floor = cap["min_m3_per_s"]
+
+    # Area attached directly to each reach, counting only fields the optimizer
+    # actually schedules. Reaches in reality also serve land we excluded for
+    # being too far from a mapped canal, so true capacity is likely higher than
+    # this. Sizing on the modelled command area only is therefore the
+    # conservative choice: the capacity constraint is a lower bound, and the
+    # headline result cannot be accused of being flattered by generous canals.
+    served = fields[fields.in_command_area] if "in_command_area" in fields \
+        else fields
+    direct: dict = {}
+    for e, ha in zip(served.served_by, served.area_ha):
+        direct[tuple(e)] = direct.get(tuple(e), 0.0) + ha
+
+    # accumulate area downstream, walking up from the tails
+    below = {n: 0.0 for n in D.nodes}
+    for n in reversed(list(nx.topological_sort(D))):
+        acc = 0.0
+        for u, v, d in D.out_edges(n, data=True):
+            acc += direct.get((u, v), 0.0) + below.get(v, 0.0)
+        below[n] = acc
+
+    for u, v, d in D.edges(data=True):
+        commanded = direct.get((u, v), 0.0) + below.get(v, 0.0)
+        d["command_ha"] = commanded
+        d["capacity_m3s"] = max(commanded * duty / 1000.0, floor)
 
 
 def snap_fields(D: nx.DiGraph, fields: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -232,19 +269,27 @@ def main() -> None:
         f"{'DAG' if nx.is_directed_acyclic_graph(D) else 'CONTAINS CYCLES'}", 1)
 
     classify(D)
-    log("\ncanal order and conveyance")
-    log("-" * 60)
-    log(f"{'order':<14} {'reaches':>8} {'km':>8} {'loss %/km':>10} {'cap m3/s':>9}")
-    for o in ("main", "distributary", "field_ditch"):
-        sel = [d for *_, d in D.edges(data=True) if d["order"] == o]
-        if not sel:
-            continue
-        log(f"{o:<14} {len(sel):8d} {sum(d['length_m'] for d in sel) / 1000:8.1f} "
-            f"{sel[0]['loss_pct_per_km']:10.1f} {sel[0]['capacity_m3s']:9.1f}")
 
     log("\nsnapping fields to reaches")
     fields = gpd.read_parquet(INTERIM / "demand.parquet")
     fields = snap_fields(D, fields)
+    ut = NET["unmapped_tertiary"]
+    fields["in_command_area"] = fields.dist_to_canal_m <= ut["max_field_to_canal_m"]
+    assign_capacity(D, fields)
+
+    log("\ncanal order, conveyance and capacity")
+    log("-" * 72)
+    log(f"{'order':<14} {'reaches':>8} {'km':>8} {'loss %/km':>10} "
+        f"{'cap m3/s':>18} {'command ha':>11}")
+    for o in ("main", "distributary", "field_ditch"):
+        sel = [d for *_, d in D.edges(data=True) if d["order"] == o]
+        if not sel:
+            continue
+        caps = [d["capacity_m3s"] for d in sel]
+        log(f"{o:<14} {len(sel):8d} {sum(d['length_m'] for d in sel) / 1000:8.1f} "
+            f"{sel[0]['loss_pct_per_km']:10.1f} "
+            f"{min(caps):7.2f}-{max(caps):<10.2f} "
+            f"{max(d['command_ha'] for d in sel):11,.0f}")
     served = fields[fields.dist_to_canal_m <= 2000]
     log(f"  {len(fields)} fields, {len(served)} within 2 km of a mapped reach", 1)
     log(f"  median distance to serving reach: "

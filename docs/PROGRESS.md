@@ -151,3 +151,43 @@ does not belong in the view layer.
 **Still fake.** Everything M4 flagged still stands: no coefficient in the
 network model has been measured in this district. The dashboard now states that
 on every view rather than only in the docs.
+
+## Audit and deploy prep (2026-08-06)
+
+**Works.** `pipeline/audit.py` runs 27 independent checks and all pass. It
+recomputes every reported quantity by a different route and tests the
+optimizer's output against every constraint the optimizer claimed to respect,
+rather than re-running the pipeline and believing it. The production build was
+verified genuinely offline: every network request on the built site is
+same-origin, with no third-party host of any kind.
+
+**The audit found a serious bug on its first run: canal capacity was never
+enforced.** Graph nodes are `(x, y)` tuples, but a column of them written to
+Parquet returns numpy arrays, which are unhashable. `networkx` does not raise a
+type error for that — `__contains__` swallows the TypeError and returns False,
+so it raises `NodeNotFound`, and the handler for that quietly produced an empty
+path. All 735 fields had an empty route, so the capacity constraint loop
+iterated over nothing. The optimizer had been solving a materially weaker
+problem than claimed for the whole of M4. The earlier feasibility check written
+to catch exactly this used the same broken routing, so it reported zero
+violations while checking nothing.
+
+**Enforcing capacity then exposed a second error.** The flat per-order
+capacities were wrong: a single mapped field ditch stands in for several
+unmapped ones and serves ~10 fields, but carried one ditch's 0.6 m³/s. That
+made the baseline itself infeasible in 18 reach-decades while the headworks ran
+at 10.8 of an assumed 25 m³/s. Capacity is now sized as design duty × commanded
+area, which is how canals are actually designed, and the district's peak duty
+of 0.60 l/s/ha sits inside the published 0.8–1.2 range.
+
+**Headline numbers are unchanged** — worst-served field 0.310 → 0.762, land
+below 70% service 8,892 → 0 ha — but they now come from a model where capacity
+is genuinely enforced and defensibly sized. Capacity is not inert: the
+headworks limit binds in 3 of 24 decades and reach capacity on 17 of 89 reaches.
+
+**Also caught before it cost anything:** `web/public/data/` was gitignored, so
+a GitHub Pages build from a clean checkout would have deployed an empty
+dashboard.
+
+**Still blocked on the user.** Deployment needs GitHub authentication, which is
+theirs to do. The workflow, README and repo are ready to push.

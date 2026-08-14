@@ -3,8 +3,10 @@
 data/raw/
 data/interim/
 
-# Generated frontend data (emitted by 07_export.py)
-web/public/data/
+# NOTE: web/public/data/ is deliberately NOT ignored. It is 1.9 MB emitted by
+# 07_export.py, and it is what the dashboard renders. GitHub Pages builds from
+# a clean checkout without the 1.8 GB raw cache, so if this were ignored the
+# deployed site would come up empty.
 web/node_modules/
 web/dist/
 
